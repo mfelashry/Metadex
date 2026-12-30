@@ -75,6 +75,8 @@ describe("formatExifDate", () => {
     expect(formatExifDate("2024:02:29 10:00:00")).toBe("Feb 29, 2024 · 10:00 AM");
     expect(formatExifDate("2025:02:29 10:00:00")).toBe("2025:02:29 10:00:00");
     expect(formatExifDate("2026:04:31 10:00:00")).toBe("2026:04:31 10:00:00");
+    expect(formatExifDate("2026:04:30 10:00:59")).toBe("Apr 30, 2026 · 10:00 AM");
+    expect(formatExifDate("2026:04:30 10:00:99")).toBe("2026:04:30 10:00:99");
   });
 });
 
