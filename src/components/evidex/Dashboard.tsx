@@ -242,9 +242,17 @@ export function Dashboard() {
         return null;
       });
       const played = await playSteps(thisRun, preview, file.name, index + 1, accepted.length);
-      if (!played || thisRun !== runId.current) break;
+      if (!played || thisRun !== runId.current) {
+        URL.revokeObjectURL(preview);
+        urls.current = urls.current.filter((url) => url !== preview);
+        break;
+      }
       const analysis = await analysisPromise;
-      if (thisRun !== runId.current) break;
+      if (thisRun !== runId.current) {
+        URL.revokeObjectURL(preview);
+        urls.current = urls.current.filter((url) => url !== preview);
+        break;
+      }
       if (!analysis) {
         const message = failure instanceof Error ? failure.message : "This image could not be read.";
         setStage((current) =>
@@ -253,6 +261,8 @@ export function Dashboard() {
             : current,
         );
         await waitForDismiss();
+        URL.revokeObjectURL(preview);
+        urls.current = urls.current.filter((url) => url !== preview);
         continue;
       }
       await showReport(reportFromAnalysis(analysis, preview), thisRun);
