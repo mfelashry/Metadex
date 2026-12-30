@@ -3,7 +3,11 @@ import { formatBytes } from "./analyzeImage";
 
 type FolderFile = { name: string; size: number; path: string };
 
-type BatteryManager = { charging: boolean };
+type BatteryManager = {
+  charging: boolean;
+  addEventListener?: (type: "chargingchange", listener: () => void) => void;
+  removeEventListener?: (type: "chargingchange", listener: () => void) => void;
+};
 
 declare global {
   interface Navigator {
@@ -23,35 +27,43 @@ export function ComputerPanel() {
 
   useEffect(() => {
     let stop = false;
+    let battery: BatteryManager | null = null;
+    let timer: number | null = null;
 
-    async function readStatus() {
-      const getBattery = navigator.getBattery?.bind(navigator);
-      if (!getBattery) {
-        if (!stop) {
-          setPower(UNAVAILABLE);
-          setIdle(UNAVAILABLE);
-        }
-        return;
+    const updateStatus = () => {
+      if (!stop && battery) {
+        setPower(battery.charging ? "Plugged in" : "On battery");
+        setIdle(UNAVAILABLE);
       }
-      try {
-        const battery = await getBattery();
-        if (!stop) {
-          setPower(battery.charging ? "Plugged in" : "On battery");
-          setIdle(UNAVAILABLE);
-        }
-      } catch {
-        if (!stop) {
-          setPower(UNAVAILABLE);
-          setIdle(UNAVAILABLE);
-        }
+    };
+    const unavailable = () => {
+      if (!stop) {
+        setPower(UNAVAILABLE);
+        setIdle(UNAVAILABLE);
       }
+    };
+
+    const getBattery = navigator.getBattery?.bind(navigator);
+    if (!getBattery) {
+      unavailable();
+    } else {
+      void getBattery()
+        .then((result) => {
+          battery = result;
+          updateStatus();
+          if (battery.addEventListener) {
+            battery.addEventListener("chargingchange", updateStatus);
+          } else {
+            timer = window.setInterval(updateStatus, 5000);
+          }
+        })
+        .catch(unavailable);
     }
 
-    void readStatus();
-    const timer = window.setInterval(() => void readStatus(), 5000);
     return () => {
       stop = true;
-      window.clearInterval(timer);
+      if (battery?.removeEventListener) battery.removeEventListener("chargingchange", updateStatus);
+      if (timer !== null) window.clearInterval(timer);
     };
   }, []);
 
