@@ -36,7 +36,7 @@ const PIXEL_SAMPLE_EDGE = 480;
 const decoder = new TextDecoder("utf-8", { fatal: false });
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-type FlagCode = "trailing" | "extension" | "missing-end" | "png-text" | "png-crc";
+type FlagCode = "trailing" | "extension" | "missing-end" | "png-text" | "png-crc" | "png-structure";
 
 const FLAG_WEIGHT: Record<FlagCode, number> = {
   trailing: 40,
@@ -44,6 +44,7 @@ const FLAG_WEIGHT: Record<FlagCode, number> = {
   "missing-end": 25,
   "png-text": 20,
   "png-crc": 35,
+  "png-structure": 35,
 };
 
 type ExifValues = {
@@ -332,6 +333,9 @@ function inspectPng(bytes: Uint8Array) {
   let endMarker = -1;
   let textBytes = 0;
   let crcErrors = 0;
+  let structureErrors = 0;
+  let sawHeader = false;
+  let chunkCount = 0;
   let exif: ExifValues = {};
   const textFields: string[] = [];
   while (offset + 12 <= bytes.length) {
@@ -341,6 +345,13 @@ function inspectPng(bytes: Uint8Array) {
     const data = offset + 8;
     const expectedCrc = view.getUint32(data + length);
     if (pngCrc32(bytes, offset + 4, data + length) !== expectedCrc) crcErrors++;
+    if (!sawHeader && type !== "IHDR") structureErrors++;
+    if (type === "IHDR") {
+      if (sawHeader || chunkCount !== 0 || length !== 13) structureErrors++;
+      sawHeader = true;
+    }
+    if (type === "IEND" && length !== 0) structureErrors++;
+    chunkCount++;
     if (["tEXt", "iTXt", "zTXt"].includes(type)) {
       textBytes += length;
       const text = bytes.subarray(data, Math.min(data + length, data + 79));
@@ -362,6 +373,7 @@ function inspectPng(bytes: Uint8Array) {
     textBytes,
     textFields,
     crcErrors,
+    structureErrors,
   };
 }
 
@@ -653,6 +665,15 @@ export function inspectContainer(bytes: Uint8Array, fileName: string): Container
       codes.push("png-text");
       exifNotes.push("A text field is oversized.");
     }
+  }
+  if (png?.structureErrors) {
+    structure.push({
+      label: "PNG core structure",
+      value: `${png.structureErrors} issue${png.structureErrors === 1 ? "" : "s"}`,
+      detail: "PNG must start with one 13-byte IHDR and use a zero-length IEND chunk.",
+    });
+    messages.push("PNG core chunks are missing, out of order, or have invalid lengths.");
+    codes.push("png-structure");
   }
   if (png?.crcErrors) {
     structure.push({

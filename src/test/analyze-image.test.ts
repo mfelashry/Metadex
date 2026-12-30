@@ -193,6 +193,20 @@ describe("inspectContainer", () => {
     expect(report.score).toBe(0);
   });
 
+  it("flags invalid PNG core chunk lengths and order", () => {
+    const signature = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    const invalidHeader = pngChunk("IHDR", new Uint8Array(12));
+    const invalidEnd = pngChunk("IEND", new Uint8Array([1]));
+    const bytes = new Uint8Array(signature.length + invalidHeader.length + invalidEnd.length);
+    bytes.set(signature, 0);
+    bytes.set(invalidHeader, signature.length);
+    bytes.set(invalidEnd, signature.length + invalidHeader.length);
+
+    const report = inspectContainer(bytes, "damaged.png");
+    expect(report.flags).toContain("PNG core chunks are missing, out of order, or have invalid lengths.");
+    expect(report.score).toBe(35);
+  });
+
   it("flags PNG chunks with mismatched CRC values", () => {
     const signature = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]);
     const ihdr = pngChunk("IHDR", new Uint8Array(13), true);
