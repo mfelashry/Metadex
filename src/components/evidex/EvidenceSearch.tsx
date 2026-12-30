@@ -38,6 +38,7 @@ export function EvidenceSearch() {
   const queryId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
   const detailRequest = useRef(0);
+  const detailOpener = useRef<HTMLElement | null>(null);
   const [model, setModel] = useState<SearchStatus | null>(null);
   const [offline, setOffline] = useState(false);
   const [evidence, setEvidence] = useState<EvidenceCase | null>(null);
@@ -148,8 +149,9 @@ export function EvidenceSearch() {
     void runSearch(query);
   };
 
-  const openHit = async (hit: SearchHit) => {
+  const openHit = async (hit: SearchHit, opener?: HTMLElement) => {
     if (!evidence) return;
+    if (opener) detailOpener.current = opener;
     const requestId = ++detailRequest.current;
     setSelected(hit);
     setDetail(null);
@@ -169,6 +171,7 @@ export function EvidenceSearch() {
     try {
       await deleteCase(evidence.id);
       detailRequest.current += 1;
+      detailOpener.current = null;
       setEvidence(null);
       setResults(null);
       setSelected(null);
@@ -324,16 +327,19 @@ export function EvidenceSearch() {
                     {file.forensic_summary ? (
                       <button
                         type="button"
-                        onClick={() =>
-                          void openHit({
-                            id: file.id,
-                            rank: 0,
-                            filename: file.filename,
-                            similarity: 0,
-                            preview_url: file.preview_url ?? "",
-                            role_label: file.role_label ?? null,
-                            forensic_summary: file.forensic_summary as SearchHit["forensic_summary"],
-                          })
+                        onClick={(event) =>
+                          void openHit(
+                            {
+                              id: file.id,
+                              rank: 0,
+                              filename: file.filename,
+                              similarity: 0,
+                              preview_url: file.preview_url ?? "",
+                              role_label: file.role_label ?? null,
+                              forensic_summary: file.forensic_summary as SearchHit["forensic_summary"],
+                            },
+                            event.currentTarget,
+                          )
                         }
                       >
                         Forensic details
@@ -412,7 +418,7 @@ export function EvidenceSearch() {
                   {results.results.map((hit) => (
                     <li key={hit.id}>
                       <article className="es-card">
-                        <button type="button" onClick={() => void openHit(hit)}>
+                        <button type="button" onClick={(event) => void openHit(hit, event.currentTarget)}>
                           {previewUrl(hit.preview_url) ? (
                             <img src={previewUrl(hit.preview_url) ?? ""} alt="" />
                           ) : (
@@ -449,6 +455,8 @@ export function EvidenceSearch() {
             detailRequest.current += 1;
             setSelected(null);
             setDetail(null);
+            detailOpener.current?.focus();
+            detailOpener.current = null;
           }}
         />
       ) : null}
