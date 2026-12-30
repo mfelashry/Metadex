@@ -69,7 +69,7 @@ export function formatBytes(bytes: number) {
 export function formatExifDate(value: string) {
   const match = value
     .trim()
-    .match(/^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
+    .match(/^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/);
   if (!match) return value.trim();
   const year = Number(match[1]);
   const month = Number(match[2]);
