@@ -74,9 +74,10 @@ export function formatExifDate(value: string) {
   const day = Number(match[3]);
   const hour = Number(match[4]);
   const minute = Number(match[5]);
+  const second = Number(match[6] ?? 0);
   const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] ?? 0;
-  if (month < 1 || month > 12 || day < 1 || day > daysInMonth || hour > 23 || minute > 59) return value.trim();
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth || hour > 23 || minute > 59 || second > 59) return value.trim();
   const clockHour = hour % 12 || 12;
   const suffix = hour >= 12 ? "PM" : "AM";
   return `${MONTHS[month - 1]} ${day}, ${year} · ${clockHour}:${String(minute).padStart(2, "0")} ${suffix}`;
