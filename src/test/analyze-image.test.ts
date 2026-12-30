@@ -76,19 +76,19 @@ function tiffWithGps(lat: [number, number, number], lon: [number, number, number
     view.setUint32(offset + 4, count, true);
     view.setUint32(offset + 8, value, true);
   };
-  entry(28, 1, 2, 2, 80);
+  entry(28, 1, 2, 2, 0);
+  bytes.set([0x4e, 0], 36);
   entry(40, 2, 5, 3, 82);
-  entry(52, 3, 2, 2, 106);
+  entry(52, 3, 2, 2, 0);
+  bytes.set([0x45, 0], 60);
   entry(64, 4, 5, 3, 108);
-  bytes.set(new TextEncoder().encode("N\\0"), 80);
-  bytes.set(new TextEncoder().encode("E\\0"), 106);
   [...lat, ...lon].forEach((value, index) => {
     const offset = index < 3 ? 82 + index * 8 : 108 + (index - 3) * 8;
     view.setUint32(offset, value, true);
     view.setUint32(offset + 4, 1, true);
   });
 
-  const header = new TextEncoder().encode("Exif\\0\\0");
+  const header = new TextEncoder().encode("Exif\0\0");
   const payload = new Uint8Array(header.length + bytes.length);
   payload.set(header);
   payload.set(bytes, header.length);
