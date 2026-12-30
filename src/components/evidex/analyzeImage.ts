@@ -612,7 +612,7 @@ export function inspectContainer(bytes: Uint8Array, fileName: string): Container
       messages.push(`${formatBytes(trailing)} appears after the ${format === "WebP" ? "declared RIFF container" : "image end marker"}.`);
       codes.push("trailing");
     }
-  } else {
+  } else if (format !== "WebP") {
     structure.push({
       label: "End marker",
       value: format === "JPEG" || format === "PNG" ? "Not found" : "Not checked",
@@ -667,7 +667,11 @@ export function inspectContainer(bytes: Uint8Array, fileName: string): Container
     (payload.kind === "text" || payload.kind === "encoded" || payload.kind === "locked" || payload.kind === "binary") &&
     !codes.includes("trailing")
   ) {
-    messages.push("Readable or extra data appears after the image end marker.");
+    messages.push(
+      format === "WebP"
+        ? "Readable or extra data appears after the declared WebP container."
+        : "Readable or extra data appears after the image end marker.",
+    );
     codes.push("trailing");
   }
   return {
