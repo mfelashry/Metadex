@@ -83,7 +83,10 @@ export function formatExifDate(value: string) {
 export function detectFormat(bytes: Uint8Array) {
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "JPEG";
   if (bytes.length >= 8 && bytesToHex(bytes.subarray(0, 8)) === "89504e470d0a1a0a") return "PNG";
-  if (bytes.length >= 6 && decoder.decode(bytes.subarray(0, 3)) === "GIF") return "GIF";
+  if (bytes.length >= 6) {
+    const signature = decoder.decode(bytes.subarray(0, 6));
+    if (signature === "GIF87a" || signature === "GIF89a") return "GIF";
+  }
   if (
     bytes.length >= 12 &&
     decoder.decode(bytes.subarray(0, 4)) === "RIFF" &&
