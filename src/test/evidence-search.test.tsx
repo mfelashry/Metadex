@@ -200,12 +200,14 @@ describe("evidence search", () => {
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
     expect(await screen.findByText(/person-by-window.png/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /locker-note.jpg/ }));
+    const detailTrigger = screen.getByRole("button", { name: /locker-note.jpg/ });
+    fireEvent.click(detailTrigger);
     const dialog = await screen.findByRole("dialog", { name: "locker-note.jpg" });
     expect(await within(dialog).findByText(/Meet at locker 12. Bring the red key./)).toBeInTheDocument();
     expect(within(dialog).getByText(/Bytes follow the JPEG end marker./)).toBeInTheDocument();
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "locker-note.jpg" })).not.toBeInTheDocument();
+    expect(detailTrigger).toHaveFocus();
 
     fireEvent.click(screen.getByRole("button", { name: "Delete case" }));
     const confirm = await screen.findByRole("dialog", { name: "Delete this case?" });
