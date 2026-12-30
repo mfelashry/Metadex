@@ -102,6 +102,23 @@ function tiffWithGps(lat: [number, number, number], lon: [number, number, number
   return jpeg;
 }
 
+function webpWithTrailingBytes(declaredSizeExtra = 0, trailing = 0) {
+  const chunk = new Uint8Array(12);
+  chunk.set(new TextEncoder().encode("VP8 "), 0);
+  const chunkView = new DataView(chunk.buffer);
+  chunkView.setUint32(4, 4, true);
+  chunk.set([1, 2, 3, 4], 8);
+  const riffSize = 4 + chunk.length + declaredSizeExtra;
+  const bytes = new Uint8Array(8 + 4 + chunk.length + trailing);
+  const view = new DataView(bytes.buffer);
+  bytes.set(new TextEncoder().encode("RIFF"), 0);
+  view.setUint32(4, riffSize, true);
+  bytes.set(new TextEncoder().encode("WEBP"), 8);
+  bytes.set(chunk, 12);
+  bytes.fill(0x22, 12 + chunk.length);
+  return bytes;
+}
+
 function pngChunk(type: string, data: Uint8Array, corruptCrc = false) {
   const chunk = new Uint8Array(12 + data.length);
   const view = new DataView(chunk.buffer);
@@ -214,6 +231,19 @@ describe("inspectContainer", () => {
     expect(invalid.exif.gps).toBeUndefined();
     expect(invalid.exifNotes).toContain(
       "GPS coordinates contain invalid degree, minute, or second values.",
+    );
+  });
+
+  it("checks the declared WebP RIFF boundary", () => {
+    const withTrailer = inspectContainer(webpWithTrailingBytes(0, 40), "trailer.webp");
+    expect(
+      withTrailer.structure.find((item) => item.label === "Data after declared container")?.value,
+    ).toBe("40 bytes");
+    expect(withTrailer.flags).toContain("40 bytes appears after the declared RIFF container.");
+
+    const truncated = inspectContainer(webpWithTrailingBytes(20), "truncated.webp");
+    expect(truncated.flags).toContain(
+      "The declared WebP RIFF size or chunk boundaries do not match the available file bytes.",
     );
   });
 
