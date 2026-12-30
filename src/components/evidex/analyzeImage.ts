@@ -222,7 +222,9 @@ function parseTiff(bytes: Uint8Array, tiff: number, end: number): ExifValues {
         (degrees < limit || (minutes === 0 && seconds === 0));
       const latRef = ascii(find(gps, 1));
       const lonRef = ascii(find(gps, 3));
+      const validReferences = (latRef === "N" || latRef === "S") && (lonRef === "E" || lonRef === "W");
       if (
+        validReferences &&
         inRange(latDegrees, latMinutes, latSeconds, 90) &&
         inRange(lonDegrees, lonMinutes, lonSeconds, 180)
       ) {
@@ -240,7 +242,7 @@ function parseTiff(bytes: Uint8Array, tiff: number, end: number): ExifValues {
     }
   }
   const notes: string[] = [];
-  if (invalidGps) notes.push("GPS coordinates contain invalid degree, minute, or second values.");
+  if (invalidGps) notes.push("GPS coordinate data is invalid or out of range.");
   const oversized = [...ifd0, ...exif].some((entry) => entry.type === 2 && entry.count > 256);
   if (oversized) notes.push("An EXIF text field is oversized.");
   if (!oversized && (result.software?.length ?? 0) > 80) notes.push("Software tag is oversized.");
