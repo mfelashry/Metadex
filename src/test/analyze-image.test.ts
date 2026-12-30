@@ -102,12 +102,19 @@ function tiffWithGps(lat: [number, number, number], lon: [number, number, number
   return jpeg;
 }
 
-function pngChunk(type: string, data: Uint8Array) {
+function pngChunk(type: string, data: Uint8Array, corruptCrc = false) {
   const chunk = new Uint8Array(12 + data.length);
   const view = new DataView(chunk.buffer);
   view.setUint32(0, data.length);
   chunk.set(new TextEncoder().encode(type), 4);
   chunk.set(data, 8);
+  let crc = 0xffffffff;
+  for (let index = 4; index < 8 + data.length; index++) {
+    crc ^= chunk[index] ?? 0;
+    for (let bit = 0; bit < 8; bit++)
+      crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
+  }
+  view.setUint32(8 + data.length, ((crc ^ 0xffffffff) >>> 0) ^ (corruptCrc ? 1 : 0));
   return chunk;
 }
 
@@ -167,6 +174,20 @@ describe("inspectContainer", () => {
     expect(report.exif.make).toBe("Canon");
     expect(report.exif.capturedAt).toBe("Oct 15, 2026 · 4:42 PM");
     expect(report.score).toBe(0);
+  });
+
+  it("flags PNG chunks with mismatched CRC values", () => {
+    const signature = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    const ihdr = pngChunk("IHDR", new Uint8Array(13), true);
+    const iend = pngChunk("IEND", new Uint8Array(0));
+    const bytes = new Uint8Array(signature.length + ihdr.length + iend.length);
+    bytes.set(signature, 0);
+    bytes.set(ihdr, signature.length);
+    bytes.set(iend, signature.length + ihdr.length);
+
+    const report = inspectContainer(bytes, "damaged.png");
+    expect(report.flags).toContain("1 PNG chunk checksum does not match.");
+    expect(report.score).toBe(35);
   });
 
   it("reads EXIF stored in a PNG eXIf chunk", () => {

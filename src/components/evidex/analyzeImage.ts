@@ -36,13 +36,14 @@ const PIXEL_SAMPLE_EDGE = 480;
 const decoder = new TextDecoder("utf-8", { fatal: false });
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-type FlagCode = "trailing" | "extension" | "missing-end" | "png-text";
+type FlagCode = "trailing" | "extension" | "missing-end" | "png-text" | "png-crc";
 
 const FLAG_WEIGHT: Record<FlagCode, number> = {
   trailing: 40,
   extension: 30,
   "missing-end": 25,
   "png-text": 20,
+  "png-crc": 35,
 };
 
 type ExifValues = {
@@ -315,11 +316,22 @@ function inspectJpeg(bytes: Uint8Array) {
   };
 }
 
+function pngCrc32(bytes: Uint8Array, start: number, end: number) {
+  let crc = 0xffffffff;
+  for (let index = start; index < end; index++) {
+    crc ^= bytes[index] ?? 0;
+    for (let bit = 0; bit < 8; bit++)
+      crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
 function inspectPng(bytes: Uint8Array) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let offset = 8;
   let endMarker = -1;
   let textBytes = 0;
+  let crcErrors = 0;
   let exif: ExifValues = {};
   const textFields: string[] = [];
   while (offset + 12 <= bytes.length) {
@@ -327,6 +339,8 @@ function inspectPng(bytes: Uint8Array) {
     if (length > bytes.length - offset - 12) break;
     const type = decoder.decode(bytes.subarray(offset + 4, offset + 8));
     const data = offset + 8;
+    const expectedCrc = view.getUint32(data + length);
+    if (pngCrc32(bytes, offset + 4, data + length) !== expectedCrc) crcErrors++;
     if (["tEXt", "iTXt", "zTXt"].includes(type)) {
       textBytes += length;
       const text = bytes.subarray(data, Math.min(data + length, data + 79));
@@ -347,6 +361,7 @@ function inspectPng(bytes: Uint8Array) {
     hasEnd: endMarker >= 0,
     textBytes,
     textFields,
+    crcErrors,
   };
 }
 
@@ -601,6 +616,15 @@ export function inspectContainer(bytes: Uint8Array, fileName: string): Container
       codes.push("png-text");
       exifNotes.push("A text field is oversized.");
     }
+  }
+  if (png?.crcErrors) {
+    structure.push({
+      label: "PNG chunk checksums",
+      value: `${png.crcErrors} mismatch${png.crcErrors === 1 ? "" : "es"}`,
+      detail: "PNG chunk CRC values do not match the chunk data.",
+    });
+    messages.push(`${png.crcErrors} PNG chunk checksum${png.crcErrors === 1 ? "" : "s"} ${png.crcErrors === 1 ? "does" : "do"} not match.`);
+    codes.push("png-crc");
   }
   if (
     (payload.kind === "text" || payload.kind === "encoded" || payload.kind === "locked" || payload.kind === "binary") &&
