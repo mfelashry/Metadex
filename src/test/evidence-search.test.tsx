@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EvidenceSearch } from "@/components/evidex/EvidenceSearch";
 import { formatSimilarity, modelStatusLabel, selectVisualMatches, type EvidenceCase, type SearchStatus } from "@/lib/evidence-search";
@@ -219,4 +219,89 @@ describe("evidence search", () => {
     render(<EvidenceSearch />);
     expect(await screen.findByRole("status")).toHaveTextContent("The forensic service is not running.");
   });
+  it("keeps the newest forensic detail when requests finish out of order", async () => {
+    const summary = {
+      headline: "No hidden-data indicators found",
+      level: "none",
+      level_label: "No indicators",
+      indicator_count: 0,
+      statement: "Image-only.",
+      metadata_anomalies: [],
+      appended: { present: false, trailing_bytes: 0, note: "No bytes were found after the image." },
+      lsb: { status: "no_indicator_found", note: "LSB checks did not fire." },
+      recovered_payloads: [],
+      integrity: { unchanged: true, statement: "The bytes were unchanged." },
+      top_reasons: [],
+      disclaimer: readyCase.indicator_disclaimer,
+    };
+    const hit = (id: string, filename: string) => ({
+      id,
+      rank: id === "first" ? 1 : 2,
+      filename,
+      similarity: 0.9,
+      preview_url: "",
+      role_label: null,
+      forensic_summary: summary,
+    });
+    const detail = (id: string, filename: string, limitations: string) => ({
+      id,
+      filename,
+      forensic_summary: summary,
+      limitations,
+    });
+    let resolveFirst!: (response: Response) => void;
+    let resolveSecond!: (response: Response) => void;
+    const firstDetail = new Promise<Response>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const secondDetail = new Promise<Response>((resolve) => {
+      resolveSecond = resolve;
+    });
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (url.endsWith("/api/search/status")) return json(cpuStatus);
+      if (url.endsWith("/api/cases/demo") && method === "POST") return json(readyCase);
+      if (url.endsWith("/api/cases/case-demo/search")) {
+        return json({
+          case_id: "case-demo",
+          query: "test",
+          device: "cpu",
+          using_gpu: false,
+          model: "ViT-B-32",
+          score_meaning: "Relative similarity.",
+          disclaimer: readyCase.disclaimer,
+          indicator_disclaimer: readyCase.indicator_disclaimer,
+          note: null,
+          results: [hit("first", "first-photo.png"), hit("second", "second-photo.png")],
+        });
+      }
+      if (url.endsWith("/api/cases/case-demo/items/first")) return firstDetail;
+      if (url.endsWith("/api/cases/case-demo/items/second")) return secondDetail;
+      return json({ detail: { message: "Unexpected request" } }, 500);
+    });
+
+    render(<EvidenceSearch />);
+    fireEvent.click(screen.getByRole("button", { name: "Open the demo case" }));
+    const queryInput = await screen.findByLabelText("Describe an image");
+    fireEvent.change(queryInput, { target: { value: "test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    fireEvent.click(await screen.findByRole("button", { name: /first-photo.png/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /second-photo.png/ }));
+
+    await act(async () => {
+      resolveSecond(json(detail("second", "second-photo.png", "Second response detail.")));
+      await secondDetail;
+    });
+    const dialog = await screen.findByRole("dialog", { name: "second-photo.png" });
+    expect(within(dialog).getByText("Second response detail.")).toBeInTheDocument();
+
+    await act(async () => {
+      resolveFirst(json(detail("first", "first-photo.png", "Stale first response detail.")));
+      await firstDetail;
+    });
+    expect(within(dialog).getByText("Second response detail.")).toBeInTheDocument();
+    expect(within(dialog).queryByText("Stale first response detail.")).not.toBeInTheDocument();
+  });
+
 });
