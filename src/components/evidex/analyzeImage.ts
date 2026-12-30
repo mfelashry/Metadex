@@ -367,19 +367,42 @@ function inspectPng(bytes: Uint8Array) {
 
 function inspectWebp(bytes: Uint8Array) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const declaredSize = 8 + view.getUint32(4, true);
+  const parseEnd = Math.min(declaredSize, bytes.length);
   let offset = 12;
+  let malformed = declaredSize < 12 || declaredSize > bytes.length;
   let exif: ExifValues = {};
   let xmpBytes = 0;
-  while (offset + 8 <= bytes.length) {
+  while (offset < parseEnd) {
+    if (offset + 8 > parseEnd) {
+      malformed = true;
+      break;
+    }
     const type = decoder.decode(bytes.subarray(offset, offset + 4));
     const size = view.getUint32(offset + 4, true);
     const data = offset + 8;
-    if (size > bytes.length - data) break;
+    if (size > parseEnd - data) {
+      malformed = true;
+      break;
+    }
     if (type === "EXIF" && !hasExif(exif)) exif = readExifBlob(bytes, data, size);
     if (type === "XMP ") xmpBytes += size;
     offset = data + size + (size & 1);
+    if (offset > parseEnd) {
+      malformed = true;
+      break;
+    }
   }
-  return { exif, xmpBytes };
+  if (offset !== parseEnd) malformed = true;
+  const trailingBytes = !malformed && declaredSize < bytes.length ? bytes.subarray(declaredSize) : null;
+  return {
+    exif,
+    xmpBytes,
+    complete: !malformed,
+    declaredSize,
+    trailing: trailingBytes?.length ?? null,
+    trailingBytes,
+  };
 }
 
 async function inspectPixels(file: File, format: string) {
@@ -547,8 +570,8 @@ export function inspectContainer(bytes: Uint8Array, fileName: string): Container
   const png = format === "PNG" ? inspectPng(bytes) : null;
   const webp = format === "WebP" ? inspectWebp(bytes) : null;
   const exif = jpeg?.exif ?? png?.exif ?? webp?.exif ?? {};
-  const trailing = jpeg?.trailing ?? png?.trailing ?? null;
-  const payload = classifyPayload(jpeg?.trailingBytes ?? png?.trailingBytes ?? null);
+  const trailing = jpeg?.trailing ?? png?.trailing ?? webp?.trailing ?? null;
+  const payload = classifyPayload(jpeg?.trailingBytes ?? png?.trailingBytes ?? webp?.trailingBytes ?? null);
   const xmpBytes = jpeg?.xmpBytes ?? webp?.xmpBytes ?? 0;
   const exifNotes = [...(exif.notes ?? [])];
   const messages: string[] = [];
@@ -573,17 +596,20 @@ export function inspectContainer(bytes: Uint8Array, fileName: string): Container
   }
   if (trailing !== null) {
     const padding = trailing > 0 && trailing <= TRAILING_FLAG_BYTES;
+    const boundary = format === "WebP" ? "declared container" : "image end";
     structure.push({
-      label: "Data after image end",
+      label: format === "WebP" ? "Data after declared container" : "Data after image end",
       value: formatBytes(trailing),
       detail: trailing
         ? padding
-          ? "A few padding bytes after the image end. Not treated as a review flag."
-          : "Bytes found after the image end marker"
+          ? `A few padding bytes after the ${boundary}. Not treated as a review flag.`
+          : format === "WebP"
+            ? "Bytes found after the declared RIFF container."
+            : "Bytes found after the image end marker"
         : "No trailing bytes found",
     });
     if (trailing > TRAILING_FLAG_BYTES) {
-      messages.push(`${formatBytes(trailing)} appears after the image end marker.`);
+      messages.push(`${formatBytes(trailing)} appears after the ${format === "WebP" ? "declared RIFF container" : "image end marker"}.`);
       codes.push("trailing");
     }
   } else {
@@ -594,6 +620,17 @@ export function inspectContainer(bytes: Uint8Array, fileName: string): Container
     });
     if ((format === "JPEG" || format === "PNG") && !(jpeg?.hasEnd || png?.hasEnd)) {
       messages.push("The expected image end marker was not found.");
+      codes.push("missing-end");
+    }
+  }
+  if (format === "WebP") {
+    structure.push({
+      label: "Declared container size",
+      value: webp?.complete ? formatBytes(webp.declaredSize) : "Invalid or truncated",
+      detail: "Checked against the RIFF size and contained chunk boundaries.",
+    });
+    if (!webp?.complete) {
+      messages.push("The declared WebP RIFF size or chunk boundaries do not match the available file bytes.");
       codes.push("missing-end");
     }
   }
