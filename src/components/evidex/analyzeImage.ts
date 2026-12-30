@@ -623,7 +623,7 @@ export function inspectContainer(bytes: Uint8Array, fileName: string): Container
       value: `${png.crcErrors} mismatch${png.crcErrors === 1 ? "" : "es"}`,
       detail: "PNG chunk CRC values do not match the chunk data.",
     });
-    messages.push(`${png.crcErrors} PNG chunk checksum${png.crcErrors === 1 ? "" : "s"} do not match.`);
+    messages.push(`${png.crcErrors} PNG chunk checksum${png.crcErrors === 1 ? "" : "s"} ${png.crcErrors === 1 ? "does" : "do"} not match.`);
     codes.push("png-crc");
   }
   if (
