@@ -186,7 +186,7 @@ describe("inspectContainer", () => {
     bytes.set(iend, signature.length + ihdr.length);
 
     const report = inspectContainer(bytes, "damaged.png");
-    expect(report.flags).toContain("1 PNG chunk checksum do not match.");
+    expect(report.flags).toContain("1 PNG chunk checksum does not match.");
     expect(report.score).toBe(35);
   });
 
