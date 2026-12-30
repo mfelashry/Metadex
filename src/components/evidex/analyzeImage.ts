@@ -199,21 +199,46 @@ function parseTiff(bytes: Uint8Array, tiff: number, end: number): ExifValues {
   };
   const latEntry = find(gps, 2);
   const lonEntry = find(gps, 4);
+  let invalidGps = false;
   if (latEntry && lonEntry) {
     const latParts = [0, 1, 2].map((index) => rational(latEntry, index));
     const lonParts = [0, 1, 2].map((index) => rational(lonEntry, index));
     if (latParts.every((part) => part !== null) && lonParts.every((part) => part !== null)) {
-      const lat = latParts[0]! + latParts[1]! / 60 + latParts[2]! / 3600;
-      const lon = lonParts[0]! + lonParts[1]! / 60 + lonParts[2]! / 3600;
+      const latDegrees = latParts[0]!;
+      const latMinutes = latParts[1]!;
+      const latSeconds = latParts[2]!;
+      const lonDegrees = lonParts[0]!;
+      const lonMinutes = lonParts[1]!;
+      const lonSeconds = lonParts[2]!;
+      const inRange = (degrees: number, minutes: number, seconds: number, limit: number) =>
+        degrees >= 0 &&
+        degrees <= limit &&
+        minutes >= 0 &&
+        minutes < 60 &&
+        seconds >= 0 &&
+        seconds < 60 &&
+        (degrees < limit || (minutes === 0 && seconds === 0));
       const latRef = ascii(find(gps, 1));
       const lonRef = ascii(find(gps, 3));
-      const signedLat = latRef === "S" ? -lat : lat;
-      const signedLon = lonRef === "W" ? -lon : lon;
-      if (Math.abs(signedLat) <= 90 && Math.abs(signedLon) <= 180)
-        result.gps = { lat: signedLat, lon: signedLon };
+      if (
+        inRange(latDegrees, latMinutes, latSeconds, 90) &&
+        inRange(lonDegrees, lonMinutes, lonSeconds, 180)
+      ) {
+        const lat = latDegrees + latMinutes / 60 + latSeconds / 3600;
+        const lon = lonDegrees + lonMinutes / 60 + lonSeconds / 3600;
+        result.gps = {
+          lat: latRef === "S" ? -lat : lat,
+          lon: lonRef === "W" ? -lon : lon,
+        };
+      } else {
+        invalidGps = true;
+      }
+    } else {
+      invalidGps = true;
     }
   }
   const notes: string[] = [];
+  if (invalidGps) notes.push("GPS coordinates contain invalid degree, minute, or second values.");
   const oversized = [...ifd0, ...exif].some((entry) => entry.type === 2 && entry.count > 256);
   if (oversized) notes.push("An EXIF text field is oversized.");
   if (!oversized && (result.software?.length ?? 0) > 80) notes.push("Software tag is oversized.");
