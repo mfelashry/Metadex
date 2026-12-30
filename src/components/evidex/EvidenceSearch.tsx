@@ -37,6 +37,7 @@ export function EvidenceSearch() {
   const fileId = useId();
   const queryId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
+  const detailRequest = useRef(0);
   const [model, setModel] = useState<SearchStatus | null>(null);
   const [offline, setOffline] = useState(false);
   const [evidence, setEvidence] = useState<EvidenceCase | null>(null);
@@ -93,6 +94,7 @@ export function EvidenceSearch() {
   const openFiles = async (list: FileList | null) => {
     const files = list ? Array.from(list) : [];
     if (!files.length || busy) return;
+    detailRequest.current += 1;
     setBusy(true);
     setError(null);
     setResults(null);
@@ -108,6 +110,7 @@ export function EvidenceSearch() {
 
   const openDemo = async () => {
     if (busy) return;
+    detailRequest.current += 1;
     setBusy(true);
     setError(null);
     setResults(null);
@@ -147,13 +150,15 @@ export function EvidenceSearch() {
 
   const openHit = async (hit: SearchHit) => {
     if (!evidence) return;
+    const requestId = ++detailRequest.current;
     setSelected(hit);
     setDetail(null);
     setDetailError(null);
     try {
-      setDetail(await fetchItem(evidence.id, hit.id));
+      const nextDetail = await fetchItem(evidence.id, hit.id);
+      if (detailRequest.current === requestId) setDetail(nextDetail);
     } catch (reason) {
-      setDetailError(messageFrom(reason));
+      if (detailRequest.current === requestId) setDetailError(messageFrom(reason));
     }
   };
 
@@ -163,6 +168,7 @@ export function EvidenceSearch() {
     setError(null);
     try {
       await deleteCase(evidence.id);
+      detailRequest.current += 1;
       setEvidence(null);
       setResults(null);
       setSelected(null);
@@ -440,6 +446,7 @@ export function EvidenceSearch() {
           detail={detail}
           error={detailError}
           onClose={() => {
+            detailRequest.current += 1;
             setSelected(null);
             setDetail(null);
           }}
