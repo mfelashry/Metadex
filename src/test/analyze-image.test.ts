@@ -72,6 +72,15 @@ describe("formatExifDate", () => {
   });
 });
 
+describe("detectFormat", () => {
+  it("requires a complete GIF signature", () => {
+    expect(detectFormat(new TextEncoder().encode("GIF87a"))).toBe("GIF");
+    expect(detectFormat(new TextEncoder().encode("GIF89a"))).toBe("GIF");
+    expect(detectFormat(new TextEncoder().encode("GIFxxx"))).toBe("Unknown");
+  });
+
+});
+
 describe("inspectContainer", () => {
   it("does not flag a few bytes of JPEG padding", () => {
     const bytes = Uint8Array.from([0xff, 0xd8, 0xff, 0xd9, 1, 2, 3, 4]);
