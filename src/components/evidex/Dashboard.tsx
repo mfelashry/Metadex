@@ -248,7 +248,11 @@ export function Dashboard() {
         break;
       }
       const analysis = await analysisPromise;
-      if (thisRun !== runId.current) break;
+      if (thisRun !== runId.current) {
+        URL.revokeObjectURL(preview);
+        urls.current = urls.current.filter((url) => url !== preview);
+        break;
+      }
       if (!analysis) {
         const message = failure instanceof Error ? failure.message : "This image could not be read.";
         setStage((current) =>
