@@ -56,6 +56,52 @@ function jpegWithExif(trailing = 0) {
   return bytes;
 }
 
+function tiffWithGps(lat: [number, number, number], lon: [number, number, number]) {
+  const bytes = new Uint8Array(132);
+  const view = new DataView(bytes.buffer);
+  bytes[0] = 0x49;
+  bytes[1] = 0x49;
+  view.setUint16(2, 42, true);
+  view.setUint32(4, 8, true);
+  view.setUint16(8, 1, true);
+  view.setUint16(10, 0x8825, true);
+  view.setUint16(12, 4, true);
+  view.setUint32(14, 1, true);
+  view.setUint32(18, 26, true);
+  view.setUint16(26, 4, true);
+
+  const entry = (offset: number, tag: number, type: number, count: number, value: number) => {
+    view.setUint16(offset, tag, true);
+    view.setUint16(offset + 2, type, true);
+    view.setUint32(offset + 4, count, true);
+    view.setUint32(offset + 8, value, true);
+  };
+  entry(28, 1, 2, 2, 80);
+  entry(40, 2, 5, 3, 82);
+  entry(52, 3, 2, 2, 106);
+  entry(64, 4, 5, 3, 108);
+  bytes.set(new TextEncoder().encode("N\\0"), 80);
+  bytes.set(new TextEncoder().encode("E\\0"), 106);
+  [...lat, ...lon].forEach((value, index) => {
+    const offset = index < 3 ? 82 + index * 8 : 108 + (index - 3) * 8;
+    view.setUint32(offset, value, true);
+    view.setUint32(offset + 4, 1, true);
+  });
+
+  const header = new TextEncoder().encode("Exif\\0\\0");
+  const payload = new Uint8Array(header.length + bytes.length);
+  payload.set(header);
+  payload.set(bytes, header.length);
+  const segment = new Uint8Array(4 + payload.length);
+  segment.set([0xff, 0xe1, (payload.length + 2) >> 8, (payload.length + 2) & 0xff]);
+  segment.set(payload, 4);
+  const jpeg = new Uint8Array(2 + segment.length + 2);
+  jpeg.set([0xff, 0xd8]);
+  jpeg.set(segment, 2);
+  jpeg.set([0xff, 0xd9], 2 + segment.length);
+  return jpeg;
+}
+
 function pngChunk(type: string, data: Uint8Array) {
   const chunk = new Uint8Array(12 + data.length);
   const view = new DataView(chunk.buffer);
@@ -137,6 +183,17 @@ describe("inspectContainer", () => {
     expect(detectFormat(bytes)).toBe("PNG");
     expect(report.exif.make).toBe("Canon");
     expect(report.exif.capturedAt).toBe("Oct 15, 2026 · 4:42 PM");
+  });
+
+  it("rejects GPS coordinates with invalid minute or second components", () => {
+    const valid = inspectContainer(jpegWithGps([40, 30, 0], [73, 15, 0]), "gps.jpg");
+    expect(valid.exif.gps).toEqual({ lat: 40.5, lon: 73.25 });
+
+    const invalid = inspectContainer(jpegWithGps([40, 60, 0], [73, 15, 0]), "gps.jpg");
+    expect(invalid.exif.gps).toBeUndefined();
+    expect(invalid.exifNotes).toContain(
+      "GPS coordinates contain invalid degree, minute, or second values.",
+    );
   });
 
   it("reads a WebP EXIF chunk", () => {
