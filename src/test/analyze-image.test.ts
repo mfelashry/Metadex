@@ -70,6 +70,12 @@ describe("formatExifDate", () => {
     expect(formatExifDate("2026:10:15 16:42:00")).toBe("Oct 15, 2026 · 4:42 PM");
     expect(formatExifDate("2026:10:15 00:05:09")).toBe("Oct 15, 2026 · 12:05 AM");
   });
+
+  it("rejects impossible calendar dates and accepts leap days", () => {
+    expect(formatExifDate("2024:02:29 10:00:00")).toBe("Feb 29, 2024 · 10:00 AM");
+    expect(formatExifDate("2025:02:29 10:00:00")).toBe("2025:02:29 10:00:00");
+    expect(formatExifDate("2026:04:31 10:00:00")).toBe("2026:04:31 10:00:00");
+  });
 });
 
 describe("detectFormat", () => {
