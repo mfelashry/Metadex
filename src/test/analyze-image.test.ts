@@ -56,7 +56,12 @@ function jpegWithExif(trailing = 0) {
   return bytes;
 }
 
-function tiffWithGps(lat: [number, number, number], lon: [number, number, number]) {
+function tiffWithGps(
+  lat: [number, number, number],
+  lon: [number, number, number],
+  latRef = "N",
+  lonRef = "E",
+) {
   const bytes = new Uint8Array(132);
   const view = new DataView(bytes.buffer);
   bytes[0] = 0x49;
@@ -77,10 +82,10 @@ function tiffWithGps(lat: [number, number, number], lon: [number, number, number
     view.setUint32(offset + 8, value, true);
   };
   entry(28, 1, 2, 2, 0);
-  bytes.set([0x4e, 0], 36);
+  bytes.set([latRef.charCodeAt(0), 0], 36);
   entry(40, 2, 5, 3, 82);
   entry(52, 3, 2, 2, 0);
-  bytes.set([0x45, 0], 60);
+  bytes.set([lonRef.charCodeAt(0), 0], 60);
   entry(64, 4, 5, 3, 108);
   [...lat, ...lon].forEach((value, index) => {
     const offset = index < 3 ? 82 + index * 8 : 108 + (index - 3) * 8;
@@ -244,7 +249,16 @@ describe("inspectContainer", () => {
     const invalid = inspectContainer(jpegWithGps([40, 60, 0], [73, 15, 0]), "gps.jpg");
     expect(invalid.exif.gps).toBeUndefined();
     expect(invalid.exifNotes).toContain(
-      "GPS coordinates contain invalid degree, minute, or second values.",
+      "GPS coordinate data is invalid or out of range.",
+    );
+
+    const invalidReference = inspectContainer(
+      jpegWithGps([40, 30, 0], [73, 15, 0], "Q", "E"),
+      "gps.jpg",
+    );
+    expect(invalidReference.exif.gps).toBeUndefined();
+    expect(invalidReference.exifNotes).toContain(
+      "GPS coordinate data is invalid or out of range.",
     );
   });
 
